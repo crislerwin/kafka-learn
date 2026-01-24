@@ -33,7 +33,7 @@ func NewServer() *Server {
 	}
 }
 
-func (s *Server) produceMsg(done <-chan struct{}) {
+func (s *Server) produceMsg(done <-chan struct{}, workerID int) {
 	ticker := time.NewTicker(time.Second)
 	defer ticker.Stop()
 	id := 0
@@ -42,15 +42,15 @@ func (s *Server) produceMsg(done <-chan struct{}) {
 		case <-done:
 			return
 		case t := <-ticker.C:
-			msg := fmt.Sprintf("Hello from kafka, msgID = %d, ts = %s", id, t.Format("15:20:20"))
-			s.producer.Produce(msg)
+			msg := fmt.Sprintf("Hello from kafka, msgID = %d, workerID = %d ts = %s", id, workerID, t.Format("15:20:20"))
+			s.producer.Produce(msg, fmt.Sprintf("my-key-%d", id))
 			id++
 		}
 	}
 }
 
-func (s *Server) handleMsg(msg string) {
-	fmt.Printf("received msg = %s\n", msg)
+func (s *Server) handleMsg(workerID int, msg string) {
+	fmt.Printf("worker = %d received msg = %s\n", workerID, msg)
 }
 
 func (s *Server) Close() {
@@ -59,6 +59,12 @@ func (s *Server) Close() {
 	close(s.msgCH)
 }
 
+func (s Server) msgWorkers(numWorkers int, msg string) {
+
+	for i := range numWorkers {
+		s.handleMsg(i, msg)
+	}
+}
 func main() {
 	s := NewServer()
 	done := make(chan struct{})
@@ -67,7 +73,10 @@ func main() {
 	sigChan := make(chan os.Signal, 1)
 	signal.Notify(sigChan, os.Interrupt, syscall.SIGTERM)
 
-	go s.produceMsg(done)
+	for i := range 10 {
+		go s.produceMsg(done, i)
+
+	}
 
 	go func() {
 		<-sigChan
@@ -78,6 +87,6 @@ func main() {
 	}()
 
 	for msg := range s.msgCH {
-		go s.handleMsg(msg)
+		go s.msgWorkers(4, msg)
 	}
 }

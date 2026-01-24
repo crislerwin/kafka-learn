@@ -102,8 +102,6 @@ func (c *KafkaConsumer) checkReadyToAccept() error {
 			if isReady {
 				return nil
 			}
-
 		}
 	}
-
 }
